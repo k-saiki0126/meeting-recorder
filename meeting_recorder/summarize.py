@@ -13,8 +13,9 @@ class SummaryError(Exception):
     pass
 
 
-def build_input(prompt: str, transcript: str) -> str:
-    return f"{prompt.strip()}\n\n<transcript>\n{transcript.strip()}\n</transcript>\n"
+def build_input(prompt: str, transcript: str, glossary: str = "") -> str:
+    terms = f"<glossary>\n{glossary.strip()}\n</glossary>\n\n" if glossary.strip() else ""
+    return f"{prompt.strip()}\n\n{terms}<transcript>\n{transcript.strip()}\n</transcript>\n"
 
 
 def parse_result(stdout: str) -> str:
@@ -32,7 +33,7 @@ def parse_result(stdout: str) -> str:
     return result.strip() + "\n"
 
 
-def summarize(claude_command: str, prompt: str, transcript: str, workdir: Path) -> str:
+def summarize(claude_command: str, prompt: str, transcript: str, workdir: Path, glossary: str = "") -> str:
     executable = shutil.which(claude_command)
     if executable is None:
         raise SummaryError(f"{claude_command} が見つかりません(Claude Code が未導入か、PATH にありません)")
@@ -41,7 +42,7 @@ def summarize(claude_command: str, prompt: str, transcript: str, workdir: Path) 
     try:
         done = subprocess.run(
             [executable, "-p", "--output-format", "json"],
-            input=build_input(prompt, transcript),
+            input=build_input(prompt, transcript, glossary),
             capture_output=True,
             encoding="utf-8",
             cwd=workdir,

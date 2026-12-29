@@ -17,6 +17,9 @@ from meeting_recorder.transcript import file_stem, render_vtt
 
 RECORDINGS_DIR = PROJECT_DIR / "recordings"
 PROMPT_PATH = PROJECT_DIR / "prompts" / "minutes.md"
+# The words this user's meetings use. Not in the repository: it names clients.
+GLOSSARY_PATH = PROJECT_DIR / "glossary.md"
+GLOSSARY_EXAMPLE_PATH = PROJECT_DIR / "glossary.example.md"
 META_NAME = "meta.json"
 
 
@@ -94,6 +97,7 @@ def write_summary(config: Config, vtt_path: Path, *, raise_on_error: bool = Fals
             PROMPT_PATH.read_text(encoding="utf-8"),
             transcript,
             PROJECT_DIR / "run",
+            GLOSSARY_PATH.read_text(encoding="utf-8") if GLOSSARY_PATH.exists() else "",
         )
     except SummaryError as e:
         if raise_on_error:
@@ -106,6 +110,12 @@ def write_summary(config: Config, vtt_path: Path, *, raise_on_error: bool = Fals
     print(f"要約を保存しました: {_link(path)}")
     print(f"保存先のフォルダ: {_link(path.parent)}")
     return path
+
+
+def open_glossary(config: Config) -> None:
+    if not GLOSSARY_PATH.exists():
+        GLOSSARY_PATH.write_text(GLOSSARY_EXAMPLE_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+    open_summary(config, GLOSSARY_PATH)
 
 
 def open_summary(config: Config, path: Path) -> None:

@@ -27,6 +27,7 @@
 | 要約だけやり直す | `uv run python -m meeting_recorder summarize "<.vtt のパス>"` |
 | 録音デバイスの手動確認 | `uv run python scripts\live_check.py 12 run\live <再生する wav>`(`PYTHONPATH` にこのフォルダを指定) |
 
+| ピン留め用のショートカットを作る | `uv run --with pywin32 python scripts\install_shortcut.py`(デスクトップに「recorder」を作り、右クリックの「用語を編集」を登録する) |
 | ウィンドウ版を起動 | `.venv\Scripts\pythonw.exe -W ignore -m meeting_recorder.gui`(試すときは `--config run\test-config.toml` を付ける) |
 
 ふだん使うのはウィンドウ版で、タスクバーにピン留めした「recorder」は上の `pythonw.exe` を直接指す(黒い画面は出ない)。ピン留めはプログラムからはできず、本人が手で行った。起動の仕方を変えたら、ピン留めのやり直しを案内する。起動するとすぐ録音が始まる。
@@ -47,6 +48,7 @@ meeting_recorder/
   session.py     ウィンドウ版の録音と処理(別スレッドで動く。Tk は呼ばない)、無音の警告の判定
   gui.py         ウィンドウ(tkinter)。Tk に触るのはメインスレッドだけ
 prompts/minutes.md  議事録の指示文(書式を変えたいときはここ)
+glossary.md         会議でよく使う用語(「表記: 説明」。git 管理外。雛形は glossary.example.md)
 scripts/            手動確認用のスクリプト
 assets/             ショートカットのアイコン
 recordings/         録音の原本(mic.pcm・loop.pcm・meta.json。git 管理外)
@@ -62,6 +64,8 @@ run/                テスト用の出力と claude の作業フォルダ(git �
 - `.vtt` の本文は「会議: 発言」、ファイル名は `YYYY-MM-DD HH-MM 会議名`。work-memory-archive の受け口の入力形式(`work-memory-archive\docs\meetings-inbox.md`)に合わせている。固定ラベルを外さない。受け口は本文の最初の「:」で話者と発言を分けるので、ラベルが無いと「開始は10:30です」が話者「開始は10」と読まれる。
 - 要約のファイル名は `_` で始める。受け口は `_` で始まるファイルを取り込まないので、要約が「話者の発言」として誤って取り込まれない。
 - `claude -p` は終了コード 0 でも失敗していることがある。成否は JSON の `is_error` で判定する(`summarize.parse_result`)。
+- 用語(`glossary.md`)は要約のときに Claude へ渡す。文字起こしには渡さない。音声認識に単語の一覧を渡しても結果が変わらなかったため(2026-12-30 に `hotwords` と `initial_prompt` を実測。「DEX」は「DX」と教えても「DEX」のまま)。直るのは要約だけで、`.vtt` は聞こえたままになる。一覧に無い語は、これまでどおり推測で直さない。完了画面の「用語」ボタンで開く。
+- タスクバーの右クリックの「用語を編集」は `gui.py --glossary` を呼ぶ(録音せずに `glossary.md` を開くだけ)。ピン留め・ウィンドウ・右クリックの項目は `gui.APP_ID` で結び付いている。この値を変えたら `scripts/install_shortcut.py` を実行し直し、ピン留めをやり直す。pywin32 はこのスクリプトだけが使うので、依存には入れない。
 - ウィンドウ版の取り消し: 録音開始から 10 秒以内に停止または×を押すと、間違えて起動したものとして録音を捨てて閉じる(文字起こしも要約もしない)。「取り消す」ボタンはいつでも使え、1 分を過ぎたら確認を出す。秒数は `gui.py` の `DISCARD_WITHIN` と `CONFIRM_CANCEL_AFTER`(2026-12-29 に本人が希望)。
 - ウィンドウ版の停止忘れ対策: 3 分静かなら最前面に出て 60 秒の秒読みをし、応答が無ければ停止して文字起こしへ進む。秒読み中に音がすれば自動で取り消す。黙って止めないのは、会議中の沈黙で録音が終わると取り返しがつかないため(2026-12-30 に本人が選択)。「静か」は、PC の音が無音で、かつマイクにふだんの雑音の 3 倍を超える音が無いこと(`session.Quiet`)。周りの物音があると静かにならないので、録音が 4 時間に達したときも同じ秒読みを出す。秒数は `gui.py` の `QUIET_FOR`・`COUNTDOWN`・`MAX_LENGTH`。
 - ウィンドウ版は `pythonw.exe` で動くので標準出力が無い。`gui.py` の末尾で出力を捨てている。これを外すと、ライブラリが進み具合を書き出したときに落ちる。
@@ -73,4 +77,5 @@ run/                テスト用の出力と claude の作業フォルダ(git �
 - プロジェクトをパスの長い場所に置かない。onnxruntime の DLL 読み込みが失敗する(実際に起きた)。
 - PC の音をミュートにして録音しない。ループバックが無音になる(実際に起きた)。ハウリングを避けたいときはイヤホンを挿す。
 - `config.toml` はコミットしない(保存先が入る)。雛形は `config.example.toml`。
+- `glossary.md` はコミットしない(取引先の名前が入る)。
 - 音声の原本を受け口(inbox)に置かない。

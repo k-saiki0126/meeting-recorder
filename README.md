@@ -56,6 +56,10 @@ uv run python -m meeting_recorder record
 uv run python -m meeting_recorder process recordings\<日時>
 ```
 
+## 用語
+
+会議でよく使う略称や社名を `glossary.md` に「表記: 説明」で書いておくと、要約のときに聞き間違いがその表記に直る(例: 「DEX推進」→「DX推進」)。雛形は `glossary.example.md`。完了画面の「用語」ボタンでも開ける。直るのは要約だけで、文字起こし(`.vtt`)は聞こえたまま残る。
+
 ## 知っておくこと
 
 - **PC の音をミュートにすると、相手の声は録れない。** 相手の声が自分に聞こえていれば、録れている。周りに音を出したくないときは、ミュートではなくイヤホンを使う

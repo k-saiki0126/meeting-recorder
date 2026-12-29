@@ -35,6 +35,15 @@ def test_the_transcript_is_fenced_off_from_the_instructions() -> None:
     assert text == "議事録を書いてください\n\n<transcript>\nWEBVTT\n</transcript>\n"
 
 
+def test_the_glossary_is_handed_over_ahead_of_the_transcript() -> None:
+    text = build_input("議事録を書く", "WEBVTT\n", "DX: デジタル化\n")
+
+    assert (
+        text
+        == "議事録を書く\n\n<glossary>\nDX: デジタル化\n</glossary>\n\n<transcript>\nWEBVTT\n</transcript>\n"
+    )
+
+
 def test_a_missing_claude_command_is_reported_not_raised_as_a_crash(tmp_path: Path) -> None:
     with pytest.raises(SummaryError, match="見つかりません"):
         summarize("no-such-claude-command", "prompt", "WEBVTT\n", tmp_path)

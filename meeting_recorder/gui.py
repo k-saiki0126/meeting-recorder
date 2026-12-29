@@ -18,6 +18,8 @@ from meeting_recorder import cli
 from meeting_recorder.config import PROJECT_DIR, load_config
 from meeting_recorder.session import Cancelled, Failure, Finished, Levels, Session, Stage
 
+# Ties the window to its pinned taskbar icon and that icon's right-click menu (scripts/install_shortcut.py).
+APP_ID = "MeetingRecorder.Recorder"
 BG = "#0a1226"
 PANEL = "#16223d"
 LINE = "#263352"
@@ -366,6 +368,9 @@ class Window:
             button(self.actions, "フォルダを開く", lambda: self.open_folder(folder)).pack(
                 side="left", expand=True, fill="x"
             )
+        if isinstance(result, Finished):
+            # Reading the summary is when a misheard word gets noticed.
+            button(self.actions, "用語", self.open_glossary).pack(side="left", padx=(8, 0))
         self.actions.pack(fill="x", pady=(14, 0))
 
     def retry_box(self, command: str) -> None:
@@ -402,6 +407,12 @@ class Window:
             except OSError:
                 self.note.configure(text=f"要約を開けませんでした。\n{result.summary}")
 
+    def open_glossary(self) -> None:
+        try:
+            cli.open_glossary(self.session.config)
+        except OSError:
+            self.note.configure(text=f"用語のファイルを開けませんでした。\n{cli.GLOSSARY_PATH}")
+
     def open_folder(self, folder: Path) -> None:
         try:
             os.startfile(folder)
@@ -412,7 +423,12 @@ class Window:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=PROJECT_DIR / "config.toml")
+    parser.add_argument("--glossary", action="store_true", help="用語のファイルを開くだけで、録音しない")
     args = parser.parse_args()
+    if args.glossary:
+        cli.open_glossary(load_config(args.config))
+        return
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     sharpen()
     try:
         root = tk.Tk()
