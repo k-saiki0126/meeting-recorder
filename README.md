@@ -80,3 +80,7 @@ uv run mypy
 ```
 
 構成と決まりごとは [CLAUDE.md](CLAUDE.md) にある。
+
+## ライセンス
+
+[MIT](LICENSE)
