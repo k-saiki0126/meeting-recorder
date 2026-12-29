@@ -1,0 +1,82 @@
+# meeting-recorder
+
+会議を PC 上で録音し、文字起こしして、Claude で議事録にする Windows 用の個人ツール。
+ボットを会議に参加させない。音声は外部に送らず、文字起こしは PC の中で行う。
+
+![icon](assets/app.svg)
+
+## しくみ
+
+1. マイク(自分の声)と PC の音(相手の声)を、別々に録音する
+2. 2 本を 1 本に混ぜて、faster-whisper で文字起こしする(CPU のみ、GPU 不要)
+3. 文字起こしを `.vtt` で保存する
+4. Claude Code(`claude -p`)で議事録にまとめ、`.md` で保存する
+
+Zoom・Teams・Meet など、会議アプリの種類は問わない。PC から出ている音をそのまま録る。
+
+## 必要なもの
+
+- Windows 11
+- Python 3.12 と [uv](https://docs.astral.sh/uv/)
+- [Claude Code](https://claude.com/claude-code)(要約に使う。無ければ文字起こしまで)
+
+## 準備
+
+```powershell
+uv sync
+```
+
+```powershell
+Copy-Item config.example.toml config.toml
+```
+
+`config.toml` の `output_dir`(保存先)を書き換える。初回の文字起こしでは、音声認識モデル(約 1.6GB)が自動でダウンロードされる。
+
+## 使い方
+
+ウィンドウ版(起動するとすぐ録音が始まる):
+
+```powershell
+.venv\Scripts\pythonw.exe -W ignore -m meeting_recorder.gui
+```
+
+- 「録音を停止」で、文字起こし → 要約へ進む。終わると要約へのリンクが出る
+- 起動から 10 秒以内に止めると、間違えて起動したものとして録音を捨てる
+- 3 分静かな状態が続くと、止め忘れとみなして 60 秒の秒読みのあと自動で停止する
+
+コンソール版:
+
+```powershell
+uv run python -m meeting_recorder record
+```
+
+録音済みのフォルダをやり直す:
+
+```powershell
+uv run python -m meeting_recorder process recordings\<日時>
+```
+
+## 知っておくこと
+
+- **PC の音をミュートにすると、相手の声は録れない。** 相手の声が自分に聞こえていれば、録れている。周りに音を出したくないときは、ミュートではなくイヤホンを使う
+- 発言者は区別しない。録音の原本は 2 本のまま `recordings\` に残る
+- スピーカーで聞いているときは、マイクに回り込んだ相手の声を自動で取り除く
+- マイクは近くの動画やテレビの声も拾う。会議中は止めておく
+- 文字起こしには、会議の長さの半分ほどの時間がかかる(CPU 8 スレッド、large-v3-turbo の場合)
+- 録音する前に、参加者の了承を得ること
+
+## 開発
+
+```powershell
+uv run pytest -q
+```
+
+```powershell
+uv run ruff check .
+```
+
+```powershell
+uv run mypy
+```
+
+構成と決まりごとは [CLAUDE.md](CLAUDE.md) にある。

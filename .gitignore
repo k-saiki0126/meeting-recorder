@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+recordings/
+run/
+config.toml
+proto/
+scripts/system-sounds-backup.reg
