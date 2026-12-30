@@ -43,6 +43,15 @@ Copy-Item config.example.toml config.toml
 - 「録音を停止」で、文字起こし → 要約へ進む。終わると要約へのリンクが出る
 - 起動から 10 秒以内に止めると、間違えて起動したものとして録音を捨てる
 - 3 分静かな状態が続くと、止め忘れとみなして 60 秒の秒読みのあと自動で停止する
+- Zoom の会議が終わったときも、60 秒の秒読みのあと自動で停止する。「録音を続ける」で取り消せる
+
+Zoom か Google Meet(Chrome)の会議が始まったら自動で録音を始める(PC の起動時から見張る。次のサインインから有効):
+
+```powershell
+uv run --with pywin32 python scripts\install_watch.py
+```
+
+やめるときは、`shell:startup` のフォルダから「recorder-watch」を消す。
 
 コンソール版:
 

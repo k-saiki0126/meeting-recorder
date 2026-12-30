@@ -14,7 +14,7 @@ from queue import Empty
 from threading import Thread
 from tkinter import messagebox
 
-from meeting_recorder import cli
+from meeting_recorder import cli, watch
 from meeting_recorder.config import PROJECT_DIR, load_config
 from meeting_recorder.session import Cancelled, Failure, Finished, Levels, Session, Stage
 
@@ -94,9 +94,10 @@ def paint_title_bar(root: tk.Tk) -> None:
 
 
 class Window:
-    def __init__(self, root: tk.Tk, session: Session) -> None:
+    def __init__(self, root: tk.Tk, session: Session, claim: int, announce: bool = False) -> None:
         self.root = root
         self.session = session
+        self.claim: int | None = claim
         self.recording = True
         self.finished = False
         self.saving = False
@@ -132,9 +133,11 @@ class Window:
         self.prompt = tk.Frame(self.inputs, bg=BG)
         self.prompt_text = label(self.prompt, "", ALERT, 10, True)
         self.prompt_text.pack(fill="x", pady=(0, 6))
-        button(self.prompt, "録音を続ける", self.keep_recording).pack(fill="x")
+        button(self.prompt, "録音を続ける", self.refuse_to_stop).pack(fill="x")
         self.deadline: float | None = None
         self.reason = ""
+        self.zoom = watch.ZoomEnd()
+        self.next_look = 0.0
         self.quiet = 0.0
         self.quiet_limit = float(QUIET_FOR)
         self.length_limit = float(MAX_LENGTH)
@@ -167,11 +170,27 @@ class Window:
         button(self.actions, "■  録音を停止", self.stop, True).pack(
             side="left", fill="x", expand=True, padx=(8, 0)
         )
+        self.announcing = announce
+        if announce:
+            self.announce()
         Thread(target=session.run, name="recorder").start()
         root.after(80, self.poll)
 
+    def announce(self) -> None:
+        """Stay in front while cancelling is still free. Windows opens a window nobody clicked for behind."""
+        self.root.deiconify()
+        self.root.attributes("-topmost", True)
+        self.root.lift()
+        self.root.after(DISCARD_WITHIN * 1000, self.step_back)
+
+    def step_back(self) -> None:
+        if self.announcing:
+            self.announcing = False
+            self.root.attributes("-topmost", False)
+
     def toggle_pin(self) -> None:
-        pinned = self.root.tk.getboolean(self.root.attributes("-topmost"))
+        pinned = not self.announcing and self.root.tk.getboolean(self.root.attributes("-topmost"))
+        self.announcing = False
         self.root.attributes("-topmost", not pinned)
         self.pin.configure(text="最前面に固定" if pinned else "固定を解除")
 
@@ -199,6 +218,13 @@ class Window:
             # Let transcription finish even if the user dismisses the window.
             self.root.iconify()
 
+    def recording_ended(self) -> None:
+        """Let the next recording start, even while this window is still transcribing."""
+        self.recording = False
+        if self.claim is not None:
+            watch.release(self.claim)
+            self.claim = None
+
     def cancel(self) -> None:
         """Throw the recording away and close: for when the app was started by mistake."""
         # A slip right after starting costs nothing, so no question then. Later, a meeting is at stake.
@@ -212,7 +238,7 @@ class Window:
             return
         if not self.recording:
             return
-        self.recording = False
+        self.recording_ended()
         self.deadline = None
         self.session.discard.set()
         self.session.stop_requested.set()
@@ -225,7 +251,7 @@ class Window:
             # Stopped this soon, it was started by mistake: nothing worth transcribing.
             self.cancel()
             return
-        self.recording = False
+        self.recording_ended()
         self.deadline = None
         self.session.stop_requested.set()
         self.root.attributes("-topmost", False)
@@ -249,7 +275,15 @@ class Window:
         self.quiet = levels.quiet
         if levels.quiet < QUIET_FOR:
             self.quiet_limit = QUIET_FOR
-        if levels.quiet >= self.quiet_limit:
+        now = time.monotonic()
+        if now >= self.next_look:
+            self.next_look = now + watch.POLL
+            shown, alive, _ = watch.look()
+            self.zoom.update(bool(shown), bool(alive), now)
+        if self.zoom.over:
+            # Sound does not call this one off: the room is rarely silent once a meeting ends.
+            reason = "Zoom の会議が終わりました。"
+        elif levels.quiet >= self.quiet_limit:
             reason = f"{QUIET_FOR // 60} 分ほど音がしていません。"
         elif levels.elapsed >= self.length_limit:
             reason = f"録音が {duration(self.length_limit)} を超えました。"
@@ -258,11 +292,12 @@ class Window:
         if reason and self.deadline is None:
             self.ask_to_stop(reason)
         elif not reason and self.deadline is not None:
-            # Someone spoke during the countdown: the meeting is still going.
+            # Someone spoke during the countdown, or Zoom came back: the meeting is still going.
             self.keep_recording()
 
     def ask_to_stop(self, reason: str) -> None:
         """The recording looks forgotten: come to the front and count down to stopping it."""
+        self.step_back()
         self.reason = reason
         self.deadline = time.perf_counter() + COUNTDOWN
         self.was_pinned = self.root.tk.getboolean(self.root.attributes("-topmost"))
@@ -271,6 +306,10 @@ class Window:
         self.root.attributes("-alpha", 1.0)
         self.root.lift()
         self.prompt.pack(fill="x", pady=(2, 0))
+
+    def refuse_to_stop(self) -> None:
+        self.zoom.dismiss()
+        self.keep_recording()
 
     def keep_recording(self) -> None:
         self.deadline = None
@@ -331,7 +370,7 @@ class Window:
         self.root.after(80, self.poll)
 
     def finish(self, result: Finished | Failure) -> None:
-        self.recording = False
+        self.recording_ended()
         self.finished = True
         self.root.attributes("-topmost", False)
         self.inputs.pack_forget()
@@ -424,12 +463,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=PROJECT_DIR / "config.toml")
     parser.add_argument("--glossary", action="store_true", help="用語のファイルを開くだけで、録音しない")
+    parser.add_argument("--announce", action="store_true", help="自動で起動したとき、しばらく最前面に出す")
     args = parser.parse_args()
     if args.glossary:
         cli.open_glossary(load_config(args.config))
         return
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     sharpen()
+    claim = watch.claim(watch.RECORDING)
+    if claim is None:
+        ctypes.windll.user32.MessageBoxW(None, "すでに録音中です。", "recorder", 0x40)
+        return
     try:
         root = tk.Tk()
     except tk.TclError:
@@ -447,7 +491,7 @@ def main() -> None:
         messagebox.showerror("recorder", f"設定を読み込めないため、録音を開始できません。\n{args.config}")
         root.destroy()
         return
-    Window(root, Session(config, args.config.resolve()))
+    Window(root, Session(config, args.config.resolve()), claim, args.announce)
     root.mainloop()
 
 
